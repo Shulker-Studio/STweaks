@@ -8,6 +8,10 @@ void disableAll();
 bool enableFixBundlesCopyItem();
 void disableFixBundlesCopyItem();
 
+bool enableDimensionTransferInventoryGuard();
+void disableDimensionTransferInventoryGuard();
+void onDimensionTransferInventoryGuardConfigReloaded();
+
 // bool enableFixChunkCopyItem();
 // void disableFixChunkCopyItem();
 

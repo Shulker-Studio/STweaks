@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [26.60.3] - 2026-11-29
+
+### Added
+
+- Added a dimension-transfer inventory guard for packets 30, 144, and 147, with a 10-second disconnect timeout and configuration schema version 3.
+
 ## [26.60.2] - 2026-11-25
 
 ### Changed

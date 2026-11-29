@@ -22,6 +22,7 @@ bool Entry::reloadConfig() {
     if (!config::load(getSelf())) return false;
 
     rules::initialize(config::gConfig, getSelf().getLogger());
+    features::onDimensionTransferInventoryGuardConfigReloaded();
     getSelf().getLogger().info("STweaks configuration reloaded.");
     return true;
 }

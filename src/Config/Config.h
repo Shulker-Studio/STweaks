@@ -16,13 +16,19 @@ struct Position {
 };
 
 struct FeatureSettings {
-    bool fixChunkCopyItem    = true;
-    bool fixBundlesCopyItem  = true;
-    bool forbidSilverfish    = true;
-    bool portalMobPolicy     = true;
-    bool witherRestriction   = true;
-    bool explosionProtection = true;
-    bool configuredLoot      = true;
+    bool fixChunkCopyItem                = true;
+    bool fixBundlesCopyItem              = true;
+    bool guardDimensionTransferInventory = true;
+    bool forbidSilverfish                = true;
+    bool portalMobPolicy                 = true;
+    bool witherRestriction               = true;
+    bool explosionProtection             = true;
+    bool configuredLoot                  = true;
+};
+
+struct DimensionTransferGuardSettings {
+    int         timeoutSeconds = 10;
+    std::string kickMessage    = "[STweaks] Dimension transfer did not complete safely. Please reconnect.";
 };
 
 struct PortalMobPolicy {
@@ -86,8 +92,9 @@ struct LootRule {
 };
 
 struct Settings {
-    int                        version = 1;
+    int                        version = 3;
     FeatureSettings            features{};
+    DimensionTransferGuardSettings dimensionTransferGuard{};
     PortalMobPolicy            portalMobPolicy{};
     std::vector<WitherRule>    witherRules{{}};
     std::vector<ExplosionRule> explosionRules{{}};

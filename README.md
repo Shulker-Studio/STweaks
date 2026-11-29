@@ -18,7 +18,7 @@ On first plugin load, STweaks creates `config.json` in its LeviLamina configurat
 
 The configuration supports:
 
-- Feature switches for chunk, bundle, silverfish, portal, wither, explosion, and loot behavior.
+- Feature switches for chunk, bundle, dimension-transfer inventory, silverfish, portal, wither, explosion, and loot behavior.
 - Portal-mob `allowlist` and `denylist` policies using entity type IDs.
 - Multiple prioritized 3D AABB rules for wither summoning and explosions.
 - Per-explosion-rule block breaking, fire, and entity damage controls.
@@ -27,6 +27,21 @@ The configuration supports:
 
 The first matching AABB rule wins. Loot regular expressions are compiled while loading the configuration; invalid rules
 are ignored and reported in the server log.
+
+## Dimension-Transfer Inventory Guard
+
+`features.guardDimensionTransferInventory` is enabled by default. When BDS sends a `ChangeDimension` packet (61) to
+a player, STweaks rejects that connection's direct `InventoryTransaction` (30) and `ItemStackRequest` (147) packets,
+and `PlayerAuthInput` (144) frames that carry an inventory mutation, until the matching server-side transfer finalizes,
+plus one complete subsequent server-thread tick. A later transfer for the same connection replaces the earlier guard,
+so its release countdown cannot remove the newer guard. Disabling the setting stops new guards but lets an in-progress
+transfer finish safely.
+
+If the matching completion never arrives, the guard quarantines the connection after
+`dimensionTransferGuard.timeoutSeconds` (default: 10; clamped to 1-120), rejects further inbound application packets,
+and disconnects that same connection on the next server tick with `dimensionTransferGuard.kickMessage`.
+
+This is targeted containment for the transition window. It does not inspect or repair inventory state.
 
 ## License
 
