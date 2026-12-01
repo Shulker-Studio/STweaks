@@ -37,7 +37,6 @@ namespace lk::features {
 namespace {
 
 constexpr std::uint32_t               kPacketIdMask                 = (1U << 10U) - 1U;
-constexpr std::uint32_t               kChangeDimensionPacketId      = 61;
 constexpr std::uint32_t               kInventoryTransactionPacketId = 30;
 constexpr std::uint32_t               kItemStackRequestPacketId     = 147;
 constexpr std::uint32_t               kPlayerAuthInputPacketId      = 144;
@@ -150,16 +149,6 @@ std::optional<std::uint32_t> packetId(std::string_view wireData) {
     return header->value & kPacketIdMask;
 }
 
-std::optional<int> changeDimensionTarget(std::string_view wireData) {
-    auto const header = readUnsignedVarInt(wireData, 0);
-    if (!header || (header->value & kPacketIdMask) != kChangeDimensionPacketId) return std::nullopt;
-
-    auto const target = readUnsignedVarInt(wireData, header->nextOffset);
-    if (!target) return std::nullopt;
-
-    return static_cast<int>(decodeZigZag32(target->value));
-}
-
 bool isSafeTransferAuthInput(std::string_view wireData) {
     auto const header = readUnsignedVarInt(wireData, 0);
     if (!header || (header->value & kPacketIdMask) != kPlayerAuthInputPacketId) return false;
@@ -239,12 +228,11 @@ std::optional<NetworkIdentifier> getConnectionId(BatchedNetworkPeer const& peer)
     return std::nullopt;
 }
 
-void startGuard(BatchedNetworkPeer const& peer, std::string_view wireData) {
+void startGuard(Player const& player, ChangeDimensionRequest const& changeRequest) {
     if (!canStartGuard()) return;
 
-    auto const targetDimension = changeDimensionTarget(wireData);
-    auto const source          = getConnectionId(peer);
-    if (!targetDimension || !source) return;
+    auto const source          = player.getNetworkIdentifier();
+    auto const targetDimension = changeRequest.mToDimensionId.get().mValue;
 
     auto const settings = getRuntimeSettings();
     auto const deadline = gServerTicks.load(std::memory_order_relaxed) + settings.timeoutTicks;
@@ -253,13 +241,13 @@ void startGuard(BatchedNetworkPeer const& peer, std::string_view wireData) {
     // countdown for the older transfer is discarded with its state.
     std::scoped_lock lock(gGuardsMutex);
     if (!canStartGuard()) return;
-    auto const existing = gActiveGuards.find(*source);
+    auto const existing = gActiveGuards.find(source);
     if (existing != gActiveGuards.end() && existing->second.quarantined) return;
 
     gActiveGuards.insert_or_assign(
-        *source,
+        source,
         TransferGuard{
-            .targetDimension = *targetDimension,
+            .targetDimension = targetDimension,
             .deadlineTick    = deadline,
             .kickMessage     = settings.kickMessage
         }
@@ -354,17 +342,17 @@ void advanceGuards() {
 } // namespace
 
 LL_TYPE_INSTANCE_HOOK(
-    ChangeDimensionPacketSentHook,
+    DimensionTransferStartedHook,
     ll::memory::HookPriority::Normal,
-    BatchedNetworkPeer,
-    &BatchedNetworkPeer::$sendPacket,
+    PlayerDimensionTransferer,
+    &PlayerDimensionTransferer::$playerPrepareRegion,
     void,
-    ::std::string const&       wireData,
-    ::NetworkPeer::Reliability reliability,
-    ::Compressibility          compressible
+    ::Player&                       player,
+    ::ChangeDimensionRequest const& changeRequest,
+    ::Dimension const&              toDimension
 ) {
-    startGuard(*this, wireData);
-    origin(wireData, reliability, compressible);
+    startGuard(player, changeRequest);
+    origin(player, changeRequest, toDimension);
 }
 
 LL_TYPE_INSTANCE_HOOK(
@@ -408,14 +396,14 @@ LL_TYPE_INSTANCE_HOOK(
 bool enableDimensionTransferInventoryGuard() {
     if (gEnabled.load(std::memory_order_relaxed)) return true;
 
-    if (!hookSucceeded(ChangeDimensionPacketSentHook::hook())) return false;
+    if (!hookSucceeded(DimensionTransferStartedHook::hook())) return false;
     if (!hookSucceeded(InventoryPacketReceiveHook::hook())) {
-        ChangeDimensionPacketSentHook::unhook();
+        DimensionTransferStartedHook::unhook();
         return false;
     }
     if (!hookSucceeded(DimensionTransferCompletedHook::hook())) {
         InventoryPacketReceiveHook::unhook();
-        ChangeDimensionPacketSentHook::unhook();
+        DimensionTransferStartedHook::unhook();
         return false;
     }
 
@@ -427,7 +415,7 @@ bool enableDimensionTransferInventoryGuard() {
     if (!gTickListener) {
         DimensionTransferCompletedHook::unhook();
         InventoryPacketReceiveHook::unhook();
-        ChangeDimensionPacketSentHook::unhook();
+        DimensionTransferStartedHook::unhook();
         return false;
     }
     gDisconnectListener = ll::event::EventBus::getInstance().emplaceListener<ll::event::PlayerDisconnectEvent>(
@@ -441,7 +429,7 @@ bool enableDimensionTransferInventoryGuard() {
         gTickListener.reset();
         DimensionTransferCompletedHook::unhook();
         InventoryPacketReceiveHook::unhook();
-        ChangeDimensionPacketSentHook::unhook();
+        DimensionTransferStartedHook::unhook();
         return false;
     }
 
@@ -456,7 +444,7 @@ void disableDimensionTransferInventoryGuard() {
 
     DimensionTransferCompletedHook::unhook();
     InventoryPacketReceiveHook::unhook();
-    ChangeDimensionPacketSentHook::unhook();
+    DimensionTransferStartedHook::unhook();
     ll::event::EventBus::getInstance().removeListener<ll::event::PlayerDisconnectEvent>(gDisconnectListener);
     gDisconnectListener.reset();
     ll::event::EventBus::getInstance().removeListener<ll::event::ServerLevelTickEvent>(gTickListener);
